@@ -4,17 +4,17 @@ This project provides a lightweight HTTP interface that acts as a bridge between
 
 ## Setup & Execution
 
-The exporter automatically detects and sets up the required environment on the first run.
+The exporter automatically detects and executes any executable file located in the `plugins/` directory (recursively).
 
 1. **Running the Exporter**:
    Simply execute the script:
    ```bash
    python3 custom_exporter.py
    ```
-   If the required `venv` for `libvirt-python` is missing, the script will automatically invoke `./plugins/libvirt/setup.sh` to install dependencies.
 
 ## Creating Plugins
 
 Plugins are located in the `plugins/` directory.
-- **Shell Scripts**: Must be executable (`chmod +x`) and output metrics in Prometheus format.
-- **Python Scripts**: Must end in `.py`, be executable (`chmod +x`), and output metrics in Prometheus format (or JSON, which is automatically converted). These will be executed using the automatically managed virtual environment.
+- **Independence**: Plugins are responsible for their own dependencies. 
+- **Setup**: If a plugin requires specific dependencies, it should include a mechanism (like `setup.sh`) to self-initialize them, for example by creating a local virtual environment.
+- **Execution**: The exporter executes any file in `plugins/` that has the executable flag (`chmod +x`) set. It expects valid Prometheus metrics format on stdout.
