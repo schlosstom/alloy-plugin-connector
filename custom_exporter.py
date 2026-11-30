@@ -1,5 +1,6 @@
 import os
 import subprocess
+import json
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -18,6 +19,26 @@ INLINE_PLUGINS = [
         "parser": lambda out: float(out.splitlines()[1].split()[4].replace("%", ""))
     }
 ]
+
+def format_metric(metric):
+    """Formats a dictionary into Prometheus Exposition format."""
+    lines = []
+    if "help" in metric:
+        lines.append(f"# HELP {metric['metric_name']} {metric['help']}")
+    if "type" in metric:
+        lines.append(f"# TYPE {metric['metric_name']} {metric['type']}")
+    
+    value = metric['value']
+    name = metric['metric_name']
+    
+    # Handle labels if present
+    if "labels" in metric and metric["labels"]:
+        label_str = ",".join([f'{k}="{v}"' for k, v in metric["labels"].items()])
+        lines.append(f"{name}{{{label_str}}} {value}")
+    else:
+        lines.append(f"{name} {value}")
+        
+    return "\n".join(lines)
 
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -39,26 +60,53 @@ class MetricsHandler(BaseHTTPRequestHandler):
                     check=True
                 )
                 val = plugin["parser"](res.stdout)
-                output_lines.append(f"# HELP {plugin['metric_name']} {plugin['help']}")
-                output_lines.append(f"# TYPE {plugin['metric_name']} {plugin['type']}")
-                output_lines.append(f"{plugin['metric_name']} {val}")
+                output_lines.append(format_metric({
+                    "metric_name": plugin['metric_name'],
+                    "value": val,
+                    "type": plugin['type'],
+                    "help": plugin['help']
+                }))
             except Exception as e:
                 output_lines.append(f"# ERROR in inline plugin {plugin['metric_name']}: {e}")
 
-        # 2. Execute dynamic scripts/binaries from ./plugins
+        # 2. Execute dynamic scripts/binaries from ./plugins (recursive)
         if PLUGIN_DIR.exists() and PLUGIN_DIR.is_dir():
-            for script in sorted(PLUGIN_DIR.iterdir()):
+            # Check for virtual environment python
+            venv_python = Path("./venv/bin/python")
+            
+            # Use rglob('*') to find all files recursively
+            for script in sorted(PLUGIN_DIR.rglob('*')):
                 if script.is_file() and os.access(script, os.X_OK):
                     try:
+                        cmd = [str(script.resolve())]
+                        
+                        # If it's a python script, use the venv python if available
+                        if script.suffix == '.py' and venv_python.exists():
+                            cmd = [str(venv_python.resolve()), str(script.resolve())]
+                        
                         res = subprocess.run(
-                            [str(script.resolve())],
+                            cmd,
                             capture_output=True,
                             text=True,
                             timeout=CMD_TIMEOUT,
                             check=True
                         )
-                        if res.stdout.strip():
-                            output_lines.append(res.stdout.strip())
+                        output = res.stdout.strip()
+                        if not output:
+                            continue
+
+                        # Try parsing as JSON
+                        try:
+                            data = json.loads(output)
+                            if isinstance(data, list):
+                                for item in data:
+                                    output_lines.append(format_metric(item))
+                            else:
+                                output_lines.append(format_metric(data))
+                        except json.JSONDecodeError:
+                            # Fallback to raw Prometheus format
+                            output_lines.append(output)
+                            
                     except Exception as e:
                         output_lines.append(f"# ERROR executing {script.name}: {e}")
 
@@ -73,6 +121,16 @@ class MetricsHandler(BaseHTTPRequestHandler):
         pass
 
 if __name__ == "__main__":
+    # Automatic setup of virtual environment if missing
+    if not os.path.exists("venv"):
+        print("Virtual environment not found. Setting up automatically...")
+        try:
+            subprocess.run(["./plugins/libvirt/setup.sh"], check=True)
+            print("Virtual environment setup completed.")
+        except subprocess.CalledProcessError as e:
+            print(f"Error setting up virtual environment: {e}")
+            print("Some plugins may not function correctly.")
+
     PLUGIN_DIR.mkdir(exist_ok=True)
     server = HTTPServer((HOST, PORT), MetricsHandler)
     print(f"Custom Exporter running at http://{HOST}:{PORT}/metrics")
