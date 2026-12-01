@@ -54,6 +54,7 @@ The exporter will start an HTTP server on `http://127.0.0.1:8000/metrics`.
 
 ## Screenshots
 
-![curl output](screenshot/hw26-02.png)
 
-![Prometheus output](screenshot/hw26-01.png)
+<img src="screenshot/hw26-02.png" alt="curl output" width="100">
+<img src="screenshot/hw26-01.png" alt="Prometheus output" width="100">
+
