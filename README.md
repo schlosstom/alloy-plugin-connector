@@ -59,6 +59,26 @@ python3 custom_exporter.py
 ```
 The exporter will start an HTTP server on `http://127.0.0.1:8000/metrics`.
 
+## Grafana Alloy Configuration
+
+Grafana Alloy controls the data collection frequency. When Alloy scrapes the `/metrics` endpoint, the exporter triggers all `.plugin` scripts in the `plugins/` directory.
+
+### Scrape Interval & Performance
+* **Timing**: Every time Alloy scrapes the exporter, the exporter runs all plugins. If you set a `scrape_interval` of `15s` in Alloy, your plugins will run every 15 seconds.
+* **Performance**: Ensure your `scrape_interval` is significantly longer than the total execution time of all your plugins. If plugins take longer than the scrape interval to complete, you will experience performance bottlenecks and overlapping executions.
+* **Timeout**: The exporter has a hard-coded `CMD_TIMEOUT` (default: 5s) per plugin.
+
+### Example Alloy Config
+```hcl
+prometheus.scrape "custom_plugins" {
+    targets    = [{"__address__" = "127.0.0.1:8000"}]
+    metrics_path = "/metrics"
+    scrape_interval = "30s"
+    scrape_timeout  = "10s"
+    forward_to = [prometheus.remote_write.your_backend.receiver]
+}
+```
+
 ## Screenshots
 
 
