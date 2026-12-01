@@ -66,13 +66,14 @@ def run_script():
                     # Disk Stats
                     for disk in tree.findall(".//disk/target"):
                         dev = disk.get("dev")
-                        stats = domain.blockStats(dev)
-                        if stats:
-                            rd_req, rd_bytes, wr_req, wr_bytes, _ = stats
-                            disk_vals.append((f'libvirt_domain_disk_read_bytes', 'Bytes read from disk', 'counter', rd_bytes, {"domain": name, "device": dev}))
-                            disk_vals.append((f'libvirt_domain_disk_write_bytes', 'Bytes written to disk', 'counter', wr_bytes, {"domain": name, "device": dev}))
-                            disk_vals.append((f'libvirt_domain_disk_read_reqs', 'Read requests to disk', 'counter', rd_req, {"domain": name, "device": dev}))
-                            disk_vals.append((f'libvirt_domain_disk_write_reqs', 'Write requests to disk', 'counter', wr_req, {"domain": name, "device": dev}))
+                        if dev and dev.startswith('vd'):
+                            stats = domain.blockStats(dev)
+                            if stats:
+                                rd_req, rd_bytes, wr_req, wr_bytes, _ = stats
+                                disk_vals.append((f'libvirt_domain_disk_read_bytes', 'Bytes read from disk', 'counter', rd_bytes, {"domain": name, "device": dev}))
+                                disk_vals.append((f'libvirt_domain_disk_write_bytes', 'Bytes written to disk', 'counter', wr_bytes, {"domain": name, "device": dev}))
+                                disk_vals.append((f'libvirt_domain_disk_read_reqs', 'Read requests to disk', 'counter', rd_req, {"domain": name, "device": dev}))
+                                disk_vals.append((f'libvirt_domain_disk_write_reqs', 'Write requests to disk', 'counter', wr_req, {"domain": name, "device": dev}))
                             
                     # Network Stats
                     for interface in tree.findall(".//interface"):
