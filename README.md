@@ -1,20 +1,48 @@
 # Custom Plugin Exporter for Grafana Alloy
 
+**Hackweek 2026 Proof of Concept (POC)**
+
 This project provides a lightweight HTTP interface that acts as a bridge between local scripts/tools and Grafana Alloy for scraping custom metrics.
 
-## Setup & Execution
+## Overview
 
-The exporter automatically detects and executes any executable file located in the `plugins/` directory (recursively).
+The exporter is designed to be modular and secure, dynamically executing plugins from the `plugins/` directory and returning metrics in the Prometheus exposition format.
 
-1. **Running the Exporter**:
-   Simply execute the script:
-   ```bash
-   python3 custom_exporter.py
-   ```
+## Execution Rules
 
-## Creating Plugins
+*   **Plugin Discovery**: The exporter automatically discovers and executes any file within the `plugins/` directory (and its subdirectories) that ends with the **`.plugin`** extension.
+*   **Permissions**: Files must have the executable flag set (`chmod +x <filename>.plugin`).
+*   **Neutrality**: The exporter is neutral; it executes files regardless of whether they are Shell scripts or Python scripts, based on their shebang (`#!`) line.
 
-Plugins are located in the `plugins/` directory.
-- **Independence**: Plugins are responsible for their own dependencies. 
-- **Setup**: If a plugin requires specific dependencies, it should include a mechanism (like `setup.sh`) to self-initialize them, for example by creating a local virtual environment.
-- **Execution**: The exporter executes any file in `plugins/` that has the executable flag (`chmod +x`) set. It expects valid Prometheus metrics format on stdout.
+## Plugin Setup & Best Practices
+
+Plugins should be modular and independent. We recommend creating a dedicated subdirectory for each complex plugin.
+
+### 1. Isolated Environments (Recommended)
+If a plugin requires external dependencies (e.g., `libvirt-python`), isolate them within the plugin's directory using a virtual environment:
+
+```text
+plugins/
+  my_plugin/
+    my_plugin.plugin   # The executable script
+    setup.sh           # Script to create venv and install dependencies
+    venv/              # The isolated virtual environment
+```
+
+Your `setup.sh` should create the `venv` locally. Your `my_plugin.plugin` should ensure the environment is ready before running.
+
+### 2. Utility Libraries
+To ensure Prometheus format compliance and reduce code duplication, use the provided shared libraries:
+
+*   **Python**: Import `print_metric` from `plugins/utils.py`.
+*   **Shell**: Source `plugins/utils.sh`.
+
+See `plugins/README.md` for detailed usage examples of these utility libraries and how to implement labels (`key="value"`).
+
+## Running the Exporter
+
+Simply execute the main script:
+```bash
+python3 custom_exporter.py
+```
+The exporter will start an HTTP server on `http://127.0.0.1:8000/metrics`.
