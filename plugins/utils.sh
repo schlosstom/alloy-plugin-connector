@@ -1,7 +1,7 @@
 #!/bin/bash
 # Shared utility library for shell plugins
 
-print_metric() {
+format_metric() {
     local plugin_name="$1"
     local name="$2"
     local help_text="$3"
@@ -9,11 +9,10 @@ print_metric() {
     local value="$5"
     local labels="$6"
 
-    echo "# HELP $name [Custom Exporter | Plugin: $plugin_name] $help_text"
-    echo "# TYPE $name $type_text"
+    local label_str=""
     if [ -n "$labels" ]; then
-        echo "$name{$labels} $value"
-    else
-        echo "$name $value"
+        label_str="{$labels}"
     fi
+
+    echo -e "# HELP $name [Custom Exporter | Plugin: $plugin_name] $help_text\n# TYPE $name $type_text\n$name$label_str $value"
 }

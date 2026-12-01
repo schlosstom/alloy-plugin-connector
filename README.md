@@ -44,6 +44,13 @@ To ensure Prometheus format compliance and reduce code duplication, use the prov
 
 See `plugins/README.md` for detailed usage examples of these utility libraries and how to implement labels (`key="value"`).
 
+## Plugin Data Formats
+
+Plugins can output metrics in one of two formats, which the exporter automatically detects:
+
+1. **Prometheus Text Format (Recommended)**: Use `utils.py` (Python) or `utils.sh` (Shell) for strict performance and consistent metadata compliance.
+2. **JSON Format**: If a plugin outputs JSON, the exporter converts it to the Prometheus format automatically. See [JSON Plugin Format Specification](plugins/json_format_specification.md) for details.
+
 ## Running the Exporter
 
 Simply execute the main script:

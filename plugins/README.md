@@ -7,7 +7,13 @@ This directory contains executable plugins for the Custom Exporter. The exporter
 1. **Naming**: Files must have the `.plugin` extension (e.g., `my_metric.plugin`).
 2. **Permissions**: Files must be executable (`chmod +x <filename>.plugin`).
 3. **Independence**: Plugins are responsible for their own dependencies (e.g., creating a local `venv` if necessary).
-4. **Output**: Plugins must output metrics to `stdout` in the **Prometheus Exposition Format**.
+4. **Output**: Plugins must output metrics to `stdout` in either the **Prometheus Exposition Format** (text) or **JSON**. The exporter automatically detects the format.
+
+## Plugin Data Formats
+
+*   **Prometheus Text Format**: Use `utils.py` (Python) or `utils.sh` (Shell) for strict compliance and consistent metadata.
+*   **JSON Format**: If a plugin outputs JSON, the exporter will automatically convert it to Prometheus format. 
+    *   *JSON Example*: `[{"name": "my_metric", "help_text": "...", "type_text": "gauge", "value": 42}]`
 
 ## Utility Libraries (Best Practice)
 

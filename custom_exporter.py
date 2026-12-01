@@ -1,8 +1,12 @@
 import os
 import subprocess
-import json
+import sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+# Add plugins directory to sys.path to import utils
+sys.path.append(str(Path(__file__).parent))
+from plugin_processor import process_plugin_output
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -36,20 +40,10 @@ class MetricsHandler(BaseHTTPRequestHandler):
                         )
                         output = res.stdout.strip()
                         if output:
-                            # Basic Prometheus syntax validation
-                            valid_lines = []
-                            for line in output.splitlines():
-                                line = line.strip()
-                                if not line: continue
-                                # Valid if comment or contains a space (name + value)
-                                if line.startswith('#') or ' ' in line:
-                                    valid_lines.append(line)
-                                else:
-                                    print(f'# WARNING: Plugin {script.name} produced invalid Prometheus line: {line}')
+                            processed_output = process_plugin_output(output)
+                            if processed_output:
+                                output_lines.append(processed_output)
 
-                            if valid_lines:
-                                output_lines.extend(valid_lines)
-                            
                     except Exception as e:
                         output_lines.append(f"# ERROR executing {script.name}: {e}")
 
