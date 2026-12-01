@@ -12,25 +12,7 @@ CMD_TIMEOUT = 5
 # Static plugins / binary commands with custom parsers
 # (Removed)
 
-def format_metric(metric):
-    """Formats a dictionary into Prometheus Exposition format."""
-    lines = []
-    if "help" in metric:
-        lines.append(f"# HELP {metric['metric_name']} {metric['help']}")
-    if "type" in metric:
-        lines.append(f"# TYPE {metric['metric_name']} {metric['type']}")
-
-    value = metric['value']
-    name = metric['metric_name']
-
-    # Handle labels if present
-    if "labels" in metric and metric["labels"]:
-        label_str = ",".join([f'{k}="{v}"' for k, v in metric["labels"].items()])
-        lines.append(f"{name}{{{label_str}}} {value}")
-    else:
-        lines.append(f"{name} {value}")
-
-    return "\n".join(lines)
+# (JSON parsing logic removed)
 
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -58,19 +40,7 @@ class MetricsHandler(BaseHTTPRequestHandler):
                             check=True
                         )
                         output = res.stdout.strip()
-                        if not output:
-                            continue
-
-                        # Try parsing as JSON
-                        try:
-                            data = json.loads(output)
-                            if isinstance(data, list):
-                                for item in data:
-                                    output_lines.append(format_metric(item))
-                            else:
-                                output_lines.append(format_metric(data))
-                        except json.JSONDecodeError:
-                            # Fallback to raw Prometheus format
+                        if output:
                             output_lines.append(output)
 
                     except Exception as e:
