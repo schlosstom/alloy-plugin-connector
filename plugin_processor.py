@@ -1,5 +1,10 @@
 import json
-from utils import print_metric
+import sys
+from pathlib import Path
+
+# Add plugins directory to sys.path to import utils
+sys.path.append(str(Path(__file__).parent / "plugins"))
+from utils import format_metric
 
 def format_json_to_prometheus(data):
     """Converts JSON list/dict to Prometheus format using the utility."""
@@ -9,8 +14,7 @@ def format_json_to_prometheus(data):
         data = [data]
     
     for item in data:
-        # Assuming JSON items have fields mapping to print_metric arguments
-        # e.g., {"plugin_name": "...", "name": "...", "help_text": "...", "type_text": "...", "value": 0, "labels": {}}
+        # Map JSON fields to format_metric arguments
         plugin_name = item.get("plugin_name", "json_plugin")
         name = item.get("name")
         help_text = item.get("help_text", "")
@@ -18,17 +22,7 @@ def format_json_to_prometheus(data):
         value = item.get("value")
         labels = item.get("labels")
         
-        # This is a bit tricky, print_metric prints directly.
-        # We might need to capture stdout or modify print_metric.
-        # Let's keep it simple for now and just print from here.
-        # Actually, let's just make it return the formatted string.
-        # To avoid modifying utils.py again, we'll keep the logic simple here.
-        output.append(f'# HELP {name} [Custom Exporter | Plugin: {plugin_name}] {help_text}')
-        output.append(f'# TYPE {name} {type_text}')
-        label_str = ""
-        if labels:
-            label_str = "{" + ",".join([f'{k}="{v}"' for k, v in labels.items()]) + "}"
-        output.append(f"{name}{label_str} {value}")
+        output.append(format_metric(plugin_name, name, help_text, type_text, value, labels))
     return "\n".join(output)
 
 def process_plugin_output(output):
