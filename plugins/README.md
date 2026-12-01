@@ -44,7 +44,7 @@ print_metric "disk_read" "Bytes read" "counter" "12345" 'domain="vm1",device="vd
 
 ## Example Plugin: `system_load.plugin`
 
-Below is a simple Bash script example that you can save as `plugins/system_load.plugin`:
+Below is an example of a simple Bash plugin (`plugins/system_load.plugin`) that uses the shared utility library:
 
 ```bash
 #!/bin/bash
@@ -58,9 +58,4 @@ load=$(cat /proc/loadavg | awk '{print $1}')
 print_metric "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load"
 ```
 
-After saving this file, make it executable:
-```bash
-chmod +x plugins/system_load.plugin
-```
-
-The exporter will now automatically include `system_load_average_1m` in its output.
+The exporter will automatically include `system_load_average_1m` in its output.
