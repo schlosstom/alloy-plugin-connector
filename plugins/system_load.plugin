@@ -7,4 +7,4 @@ load=$(cat /proc/loadavg | awk '{print $1}')
 
 # Print metric using utility
 # Arguments: plugin_name, name, help_text, type_text, value, labels
-print_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load" ""
+echo "$(format_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load" "")"
