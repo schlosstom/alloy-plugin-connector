@@ -22,10 +22,10 @@ To ensure consistent formatting and reduce boilerplate, we strongly recommend us
 ### Python Plugins
 Import the helper function in your `.plugin` script:
 ```python
-from utils import print_metric
+from utils import format_metric
 # ...
-# print_metric(plugin_name, name, help_text, type_text, value, labels=None)
-print_metric('my_plugin', 'metric_name', 'Description', 'gauge', value, {'label': 'val'})
+# format_metric(plugin_name, name, help_text, type_text, value, labels=None)
+print(format_metric('my_plugin', 'metric_name', 'Description', 'gauge', value, {'label': 'val'}))
 ```
 
 ### Shell Plugins
@@ -35,8 +35,8 @@ Source the utility script in your `.plugin` script:
 source "$(dirname "$0")/../utils.sh"
 
 # ...
-# print_metric plugin_name name help_text type_text value labels
-print_metric "my_plugin" "metric_name" "Description" "gauge" "value" 'label="val"'
+# format_metric plugin_name name help_text type_text value labels
+echo "$(format_metric "my_plugin" "metric_name" "Description" "gauge" "value" 'label="val"')"
 ```
 
 ## Directly Writing to stdout (Without Shared Lib)
@@ -60,7 +60,7 @@ source "$(dirname "$0")/utils.sh"
 load=$(cat /proc/loadavg | awk '{print $1}')
 
 # Print metric using utility
-print_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load"
+echo "$(format_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load")"
 ```
 
 After saving this file, make it executable:
