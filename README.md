@@ -2,9 +2,12 @@
 
 **Hackweek 2026 Proof of Concept (POC)**
 
-Grafana Alloy has many built-in exporters, but third-party solutions are often fragmented, unmaintained, or require individual ports. 
+Grafana Alloy already has many built-in exporters. However, numerous standalone exporters are available on platforms like GitHub that typically rely on third-party binaries to collect and format metrics over individual ports. Because these exporters come from disparate projects and sources, they are sometimes unmaintained.
 
-This project provides a lightweight, central HTTP interface to encapsulate these tools into a unified plugin architecture. It acts as a single collection point for your local checks, exposing them to Grafana Alloy via a single port.
+The idea is to encapsulate these third-party binaries into plugins and wrap them in a small script for Alloy. This exposes just a single local HTTP port that Alloy can easily scrape.
+
+### Goals
+Grafana Alloy Data Gatherer Plugin should be a lightweight central collection point that gathers status information from your own local checks and bundles them for Grafana Alloy.
 
 ## Overview
 
