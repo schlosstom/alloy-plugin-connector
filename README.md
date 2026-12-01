@@ -1,4 +1,4 @@
-# Custom Plugin Exporter for Grafana Alloy
+# AlloyPluginConnector for Grafana Alloy
 
 **Hackweek 2026 Proof of Concept (POC)**
 
