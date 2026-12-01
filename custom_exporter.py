@@ -9,11 +9,6 @@ PORT = 8000
 PLUGIN_DIR = Path("./plugins")
 CMD_TIMEOUT = 5
 
-# Static plugins / binary commands with custom parsers
-# (Removed)
-
-# (JSON parsing logic removed)
-
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/metrics":
