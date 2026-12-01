@@ -55,7 +55,7 @@ Plugins can output metrics in one of two formats, which the exporter automatical
 
 Simply execute the main script:
 ```bash
-python3 custom_exporter.py
+python3 alloy_plugin_connector.py
 ```
 The exporter will start an HTTP server on `http://127.0.0.1:8000/metrics`.
 
