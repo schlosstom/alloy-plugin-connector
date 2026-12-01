@@ -2,7 +2,9 @@
 
 **Hackweek 2026 Proof of Concept (POC)**
 
-This project provides a lightweight HTTP interface that acts as a bridge between local scripts/tools and Grafana Alloy for scraping custom metrics.
+Grafana Alloy has many built-in exporters, but third-party solutions are often fragmented, unmaintained, or require individual ports. 
+
+This project provides a lightweight, central HTTP interface to encapsulate these tools into a unified plugin architecture. It acts as a single collection point for your local checks, exposing them to Grafana Alloy via a single port.
 
 ## Overview
 
@@ -12,7 +14,7 @@ The exporter is designed to be modular and secure, dynamically executing plugins
 
 *   **Plugin Discovery**: The exporter automatically discovers and executes any file within the `plugins/` directory (and its subdirectories) that ends with the **`.plugin`** extension.
 *   **Permissions**: Files must have the executable flag set (`chmod +x <filename>.plugin`).
-*   **Neutrality**: The exporter is neutral; it executes files regardless of whether they are Shell scripts or Python scripts, based on their shebang (`#!`) line.
+*   **Neutrality & Strictness**: The exporter runs any executable script (Python, Bash, etc.) based on its shebang line. However, it strictly enforces the Prometheus format. If a script outputs a line that is not a valid Prometheus metric (or comment), the exporter will filter out that line and show a warning in the logs.
 
 ## Plugin Setup & Best Practices
 

@@ -36,9 +36,21 @@ class MetricsHandler(BaseHTTPRequestHandler):
                         )
                         output = res.stdout.strip()
                         if output:
-                            output_lines.append(output)
+                            # Basic Prometheus syntax validation
+                            valid_lines = []
+                            for line in output.splitlines():
+                                line = line.strip()
+                                if not line: continue
+                                # Valid if comment or contains a space (name + value)
+                                if line.startswith('#') or ' ' in line:
+                                    valid_lines.append(line)
+                                else:
+                                    print(f'# WARNING: Plugin {script.name} produced invalid Prometheus line: {line}')
 
-                    except Exception as e:
+                            if valid_lines:
+                                output_lines.extend(valid_lines)
+
+                        except Exception as e:
                         output_lines.append(f"# ERROR executing {script.name}: {e}")
 
         response_body = "\n".join(output_lines) + "\n"
