@@ -1,4 +1,4 @@
-# AlloyPluginConnector for Grafana Alloy
+# Alloy Plugin Connector
 
 **Hackweek 2026 Proof of Concept (POC)**
 
