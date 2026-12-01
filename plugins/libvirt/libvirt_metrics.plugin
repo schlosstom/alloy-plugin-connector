@@ -42,8 +42,9 @@ def run_script():
         domains = conn.listAllDomains()
         
         # Helper to collect metrics
-        mem_values, cpu_values, state_values = [], [], []
+        mem_values, cpu_values, state_values, cpu_time_values = [], [], [], []
         read_bytes, write_bytes, read_reqs, write_reqs = [], [], [], []
+        net_rx_bytes, net_tx_bytes, net_rx_packets, net_tx_packets = [], [], [], []
 
         for domain in domains:
             name = domain.name()
@@ -51,11 +52,14 @@ def run_script():
             mem_values.append(f'libvirt_domain_memory_bytes{{domain="{name}"}} {mem * 1024}')
             cpu_values.append(f'libvirt_domain_vcpu_count{{domain="{name}"}} {ncpu}')
             state_values.append(f'libvirt_domain_state{{domain="{name}"}} {state}')
+            cpu_time_values.append(f'libvirt_domain_cpu_time_ns{{domain="{name}"}} {cputime}')
 
             if state == libvirt.VIR_DOMAIN_RUNNING:
                 try:
                     import xml.etree.ElementTree as ET
                     tree = ET.fromstring(domain.XMLDesc())
+                    
+                    # Disk Stats
                     for disk in tree.findall(".//disk/target"):
                         dev = disk.get("dev")
                         stats = domain.blockStats(dev)
@@ -65,7 +69,25 @@ def run_script():
                             write_bytes.append(f'libvirt_domain_disk_write_bytes{{domain="{name}",device="{dev}"}} {wr_bytes}')
                             read_reqs.append(f'libvirt_domain_disk_read_reqs{{domain="{name}",device="{dev}"}} {rd_req}')
                             write_reqs.append(f'libvirt_domain_disk_write_reqs{{domain="{name}",device="{dev}"}} {wr_req}')
-                except: pass
+                            
+                    # Network Stats
+                    for interface in tree.findall(".//interface"):
+                        target = interface.find("target")
+                        if target is not None:
+                            iface = target.get("dev")
+                            if iface:
+                                try:
+                                    stats = domain.interfaceStats(iface)
+                                    if stats:
+                                        rx_bytes, rx_packets, _, _, tx_bytes, tx_packets, _, _ = stats
+                                        net_rx_bytes.append(f'libvirt_domain_net_rx_bytes{{domain="{name}",interface="{iface}"}} {rx_bytes}')
+                                        net_tx_bytes.append(f'libvirt_domain_net_tx_bytes{{domain="{name}",interface="{iface}"}} {tx_bytes}')
+                                        net_rx_packets.append(f'libvirt_domain_net_rx_packets{{domain="{name}",interface="{iface}"}} {rx_packets}')
+                                        net_tx_packets.append(f'libvirt_domain_net_tx_packets{{domain="{name}",interface="{iface}"}} {tx_packets}')
+                                except Exception:
+                                    pass
+                except Exception as e:
+                    print(f'# ERROR: Failed to get stats for {name}: {str(e)}')
 
         def print_metric(name, help_text, type_text, values):
             if values:
@@ -76,10 +98,15 @@ def run_script():
         print_metric('libvirt_domain_memory_bytes', 'Memory usage of the domain in bytes', 'gauge', mem_values)
         print_metric('libvirt_domain_vcpu_count', 'Number of virtual CPUs assigned to the domain', 'gauge', cpu_values)
         print_metric('libvirt_domain_state', 'State of the domain (1=running, etc)', 'gauge', state_values)
+        print_metric('libvirt_domain_cpu_time_ns', 'CPU time consumed by the domain in nanoseconds', 'counter', cpu_time_values)
         print_metric('libvirt_domain_disk_read_bytes', 'Bytes read from disk', 'counter', read_bytes)
         print_metric('libvirt_domain_disk_write_bytes', 'Bytes written to disk', 'counter', write_bytes)
         print_metric('libvirt_domain_disk_read_reqs', 'Read requests to disk', 'counter', read_reqs)
         print_metric('libvirt_domain_disk_write_reqs', 'Write requests to disk', 'counter', write_reqs)
+        print_metric('libvirt_domain_net_rx_bytes', 'Bytes received over network', 'counter', net_rx_bytes)
+        print_metric('libvirt_domain_net_tx_bytes', 'Bytes transmitted over network', 'counter', net_tx_bytes)
+        print_metric('libvirt_domain_net_rx_packets', 'Packets received over network', 'counter', net_rx_packets)
+        print_metric('libvirt_domain_net_tx_packets', 'Packets transmitted over network', 'counter', net_tx_packets)
 
 
         conn.close()
