@@ -92,7 +92,7 @@ def run_script():
 
         # Print all collected metrics
         for m in mem_vals + cpu_vals + state_vals + cpu_time_vals + disk_vals + net_vals:
-            print_metric(*m)
+            print_metric('libvirt', *m)
 
         conn.close()
     except libvirt.libvirtError as e:

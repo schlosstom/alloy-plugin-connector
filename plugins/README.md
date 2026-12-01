@@ -9,20 +9,17 @@ This directory contains executable plugins for the Custom Exporter. The exporter
 3. **Independence**: Plugins are responsible for their own dependencies (e.g., creating a local `venv` if necessary).
 4. **Output**: Plugins must output metrics to `stdout` in the **Prometheus Exposition Format**.
 
-## Utility Libraries
+## Utility Libraries (Best Practice)
 
-To ensure consistent formatting and reduce boilerplate, you can use shared utility libraries. Using these ensures that metrics are strictly compliant with the Prometheus format.
+To ensure consistent formatting and reduce boilerplate, we strongly recommend using the shared utility libraries. They automatically inject plugin context into the metric HELP text and enforce strict ordering of metadata.
 
 ### Python Plugins
 Import the helper function in your `.plugin` script:
 ```python
 from utils import print_metric
 # ...
-# Simple metric
-print_metric('metric_name', 'Description', 'gauge', value, {'label': 'val'})
-
-# Multiple labels
-print_metric('disk_read', 'Bytes read', 'counter', 12345, {'domain': 'vm1', 'device': 'vda'})
+# print_metric(plugin_name, name, help_text, type_text, value, labels=None)
+print_metric('my_plugin', 'metric_name', 'Description', 'gauge', value, {'label': 'val'})
 ```
 
 ### Shell Plugins
@@ -32,13 +29,15 @@ Source the utility script in your `.plugin` script:
 source "$(dirname "$0")/../utils.sh"
 
 # ...
-# Simple metric
-print_metric "metric_name" "Description" "gauge" "value" 'label="val"'
-
-# Multiple labels
-# Note: Join pairs with commas, all within one quoted string
-print_metric "disk_read" "Bytes read" "counter" "12345" 'domain="vm1",device="vda"'
+# print_metric plugin_name name help_text type_text value labels
+print_metric "my_plugin" "metric_name" "Description" "gauge" "value" 'label="val"'
 ```
+
+## Directly Writing to stdout (Without Shared Lib)
+While the utility libraries are recommended, plugins can also write directly to `stdout` without them. **If you do this, you must ensure strict Prometheus compliance**:
+1. You **must** output `# HELP` and `# TYPE` for every metric.
+2. The metadata **must** immediately precede the metric value.
+3. You should manually include the `[Custom Exporter | Plugin: <name>]` prefix in your HELP text to maintain traceability.
 
 ---
 
@@ -55,7 +54,12 @@ source "$(dirname "$0")/utils.sh"
 load=$(cat /proc/loadavg | awk '{print $1}')
 
 # Print metric using utility
-print_metric "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load"
+print_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load"
 ```
 
-The exporter will automatically include `system_load_average_1m` in its output.
+After saving this file, make it executable:
+```bash
+chmod +x plugins/system_load.plugin
+```
+
+The exporter will now automatically include `system_load_average_1m` in its output.

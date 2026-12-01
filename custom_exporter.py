@@ -49,8 +49,8 @@ class MetricsHandler(BaseHTTPRequestHandler):
 
                             if valid_lines:
                                 output_lines.extend(valid_lines)
-
-                        except Exception as e:
+                            
+                    except Exception as e:
                         output_lines.append(f"# ERROR executing {script.name}: {e}")
 
         response_body = "\n".join(output_lines) + "\n"
