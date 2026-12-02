@@ -1,0 +1,79 @@
+#!/bin/bash
+# Load utility library
+source "$(dirname "$0")/utils.sh"
+
+# 1. CHECK: Verify if sapcontrol is available in the system PATH
+if ! command -v sapcontrol &> /dev/null; then
+    # Print warning to stderr and exit gracefully without breaking the exporter
+    echo "Error: sapcontrol not available ... skipping" >&2
+    exit 0
+fi
+
+# 2. DATA COLLECTION: Execute sapcontrol to get the process list
+# Redirect stderr to /dev/null to keep the output clean
+output=$(sapcontrol -nr 00 -function GetProcessList 2>/dev/null)
+
+# 3. JSON OUTPUT START: Begin the JSON list structure
+echo "["
+
+first=true
+# Process output, skipping the first 4 metadata lines using tail
+echo "$output" | tail -n +5 | while IFS=, read -r name description dispstatus textstatus starttime elapsedtime pid; do
+    
+    # Skip potential header line if it still contains "name"
+    if [[ "$name" == *"name"* ]]; then continue; fi
+    
+    # Trim whitespaces from variables
+    name=$(echo "$name" | xargs)
+    dispstatus=$(echo "$dispstatus" | xargs)
+    starttime=$(echo "$starttime" | xargs)
+    elapsedtime=$(echo "$elapsedtime" | xargs)
+    pid=$(echo "$pid" | xargs)
+
+    # 4. DATA PROCESSING:
+    
+    # Convert starttime to Unix timestamp (format: YYYY MM DD HH:MM:SS)
+    # Reformat to YYYY-MM-DD HH:MM:SS for the date command
+    formatted_start=$(echo "$starttime" | sed 's/ /-/;s/ /-/')
+    start_seconds=$(date -d "$formatted_start" +%s 2>/dev/null || echo 0)
+    
+    # Convert elapsedtime (H:M:S) to total seconds
+    IFS=: read -r h m s <<< "$elapsedtime"
+    elapsed_seconds=$((10#${h:-0} * 3600 + 10#${m:-0} * 60 + 10#${s:-0}))
+    
+    # Status mapping: GREEN=2, YELLOW=1, others=0 for monitoring granularity
+    case "$dispstatus" in
+        "GREEN")  status_val=2 ;;
+        "YELLOW") status_val=1 ;;
+        *)        status_val=0 ;;
+    esac
+
+    # 5. JSON GENERATION: Create objects for each metric
+    for metric in \
+        "sap_process_status|$status_val|gauge|status:$dispstatus" \
+        "sap_process_start_timestamp|$start_seconds|gauge|" \
+        "sap_process_elapsed_seconds|$elapsed_seconds|gauge|" \
+        "sap_process_pid|$pid|gauge|"; do
+        
+        # Parse metric details from the string
+        IFS='|' read -r m_name m_val m_type m_labels <<< "$metric"
+        
+        # Add comma separator for JSON array
+        [ "$first" = false ] && echo ","
+        first=false
+        
+        # Generate JSON object block
+        cat <<EOF
+  {
+    "name": "$m_name",
+    "help_text": "$m_name",
+    "type_text": "$m_type",
+    "value": $m_val,
+    "labels": { "name": "$name" $([ -n "$m_labels" ] && echo ", \"${m_labels%%:*}\": \"${m_labels#*:}\"") }
+  }
+EOF
+    done
+done
+
+# 6. JSON OUTPUT END: Close the JSON list
+echo "]"
