@@ -2,6 +2,9 @@
 
 This plugin monitors SAP system processes by interfacing with the `sapcontrol` command-line tool. It outputs metrics in a JSON format compatible with the system's plugin processor.
 
+**Note:** This is currently a Proof of Concept (PoC). There is no automatic detection for the SID or instance number yet. So far, it has only been tested with GrafHana using a hardcoded path to sapcontrol, as well as a static SID and instance number.
+
+
 ## Prerequisites
 
 - **sapcontrol**: This command must be installed and available in the system's `PATH` for the user running the plugin.
