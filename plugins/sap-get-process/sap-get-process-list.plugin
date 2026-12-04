@@ -3,7 +3,7 @@
 source "$(dirname "$0")/utils.sh"
 
 # 1. CHECK: Verify if sapcontrol is available in the system PATH
-if ! command -v sapcontrol &> /dev/null; then
+if ! command -v /usr/sap/HA0/HDB00/exe/sapcontrol &> /dev/null; then
     # Print warning to stderr and exit gracefully without breaking the exporter
     echo "Error: sapcontrol not available ... skipping" >&2
     exit 0
@@ -11,7 +11,7 @@ fi
 
 # 2. DATA COLLECTION: Execute sapcontrol to get the process list
 # Redirect stderr to /dev/null to keep the output clean
-output=$(sapcontrol -nr 00 -function GetProcessList 2>/dev/null)
+output=$(/usr/sap/HA0/HDB00/exe/sapcontrol -nr 00 -function GetProcessList 2>/dev/null)
 
 # 3. JSON OUTPUT START: Begin the JSON list structure
 echo "["

@@ -80,8 +80,12 @@ prometheus.scrape "custom_plugins" {
 ```
 
 ## Screenshots
+#### Local **Alloy Plugin Connector** output via curl:
+<img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="100">
 
+#### Metrics from the libvirt plugin example on Prometheus GUI:
+<img src="screenshot/libvirt_on_prometheus.png" alt="Libvirt Prometheus output" width="100">
 
-<img src="screenshot/hw26-02.png" alt="curl output" width="100">
-<img src="screenshot/hw26-01.png" alt="Prometheus output" width="100">
+#### Metrics from the sap-get-process plugin example on Prometheus GUI:
+<img src="screenshot/sap_process_on_prometheus.png" alt="SAP Prometheus output" width="100">
 
