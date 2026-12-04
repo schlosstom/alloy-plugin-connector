@@ -86,12 +86,12 @@ This screenshot demonstrates how easy it is to inspect the output of the Alloy P
 <img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="800">
 
 ## Metrics from the libvirt plugin example on Prometheus GUI:
-These are lightweight Python script plugin metrics that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in JSON format for seamless parsing and easier handling.
+A lightweight Python script plugin that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in JSON format for seamless parsing and easier handling. At the end of the pipeline (Alloy plugin connector - Alloy - Prometheus), the resulting metrics are available directly in Prometheus, as shown in the screenshot.
 
 <img src="screenshot/libvirt_on_prometheus.png" alt="Libvirt Prometheus output" width="800">
 
 ## Metrics from the sap-get-process plugin example on Prometheus GUI:
-These are the metrics of a simple Bash monitoring plugin built around the standard SAP sapcontrol utility. By executing sapcontrol -nr 00 -function GetProcessList, the script retrieves the real-time status, uptime, and PID of all SAP HANA instance processes like:
+These are again the final metrics displayed directly in Prometheus, of a simple Bash plugin built around the standard SAP sapcontrol utility. By executing **sapcontrol -nr 00 -function GetProcessList**, the script retrieves the real-time status, uptime, and PID of all SAP HANA instance processes like:
 
 ```
 04.12.2026 09:32:10
