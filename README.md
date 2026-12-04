@@ -83,8 +83,7 @@ prometheus.scrape "custom_plugins" {
 #### Local **Alloy Plugin Connector** output via curl:
 This screenshot demonstrates how easy it is to inspect the output of the Alloy Plugin Connector. A simple curl command displays the exposed metric data in a format that Grafana Alloy can easily scrape.
 
-<img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="800">
-
+<kbd><img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="800"></kbd>
 ## Metrics from the libvirt plugin example on Prometheus GUI:
 A lightweight Python script plugin that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in JSON format for seamless parsing and easier handling. At the end of the pipeline (Alloy plugin connector - Alloy - Prometheus), the resulting metrics are available directly in Prometheus, as shown in the screenshot.
 
