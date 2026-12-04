@@ -81,11 +81,34 @@ prometheus.scrape "custom_plugins" {
 
 ## Screenshots
 #### Local **Alloy Plugin Connector** output via curl:
+This screenshot demonstrates how easy it is to inspect the output of the Alloy Plugin Connector. A simple curl command displays the exposed metric data in a format that Grafana Alloy can easily scrape.
+
 <img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="800">
 
-#### Metrics from the libvirt plugin example on Prometheus GUI:
+## Metrics from the libvirt plugin example on Prometheus GUI:
+These are lightweight Python script plugin metrics that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in JSON format for seamless parsing and easier handling.
+
 <img src="screenshot/libvirt_on_prometheus.png" alt="Libvirt Prometheus output" width="800">
 
-#### Metrics from the sap-get-process plugin example on Prometheus GUI:
+## Metrics from the sap-get-process plugin example on Prometheus GUI:
+These are the metrics of a simple Bash monitoring plugin built around the standard SAP sapcontrol utility. By executing sapcontrol -nr 00 -function GetProcessList, the script retrieves the real-time status, uptime, and PID of all SAP HANA instance processes like:
+
+```
+04.12.2026 09:32:10
+GetProcessList
+OK
+name, description, dispstatus, textstatus, starttime, elapsedtime, pid
+hdbdaemon, HDB Daemon, GREEN, Running, 2026 12 02 09:44:17, 47:47:53, 880
+hdbcompileserver, HDB Compileserver, GREEN, Running, 2026 12 02 09:45:28, 47:46:42, 1417
+hdbnameserver, HDB Nameserver, GREEN, Running, 2026 12 02 09:44:17, 47:47:53, 905
+hdbpreprocessor, HDB Preprocessor, GREEN, Running, 2026 12 02 09:45:28, 47:46:42, 1420
+hdbwebdispatcher, HDB Web Dispatcher, GREEN, Running, 2026 12 02 09:47:17, 47:44:53, 1791
+hdbindexserver, HDB Indexserver-HA0, GREEN, Running, 2026 12 02 09:45:29, 47:46:41, 1460
+hdbxsengine, HDB XSEngine-HA0, GREEN, Running, 2026 12 02 09:45:29, 47:46:41, 1463
+```
+
+
+ and parses the output into monitoring metrics.
+
 <img src="screenshot/sap_process_on_prometheus.png" alt="SAP Prometheus output" width="800">
 
