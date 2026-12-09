@@ -9,7 +9,7 @@ sys.path.append(str(Path(__file__).parent))
 from plugin_processor import process_plugin_output
 
 HOST = "127.0.0.1"
-PORT = 8000
+PORT = 8008
 PLUGIN_DIR = Path("./plugins")
 CMD_TIMEOUT = 5
 

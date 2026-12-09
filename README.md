@@ -57,7 +57,7 @@ Simply execute the main script:
 ```bash
 python3 alloy_plugin_connector.py
 ```
-The exporter will start an HTTP server on `http://127.0.0.1:8000/metrics`.
+The exporter will start an HTTP server on `http://127.0.0.1:8008/metrics`.
 
 ## Grafana Alloy Configuration
 
@@ -71,7 +71,7 @@ Grafana Alloy controls the data collection frequency. When Alloy scrapes the `/m
 ### Example Alloy Config
 ```hcl
 prometheus.scrape "custom_plugins" {
-    targets    = [{"__address__" = "127.0.0.1:8000"}]
+    targets    = [{"__address__" = "127.0.0.1:8008"}]
     metrics_path = "/metrics"
     scrape_interval = "30s"
     scrape_timeout  = "10s"

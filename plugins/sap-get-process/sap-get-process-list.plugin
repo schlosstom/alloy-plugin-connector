@@ -1,6 +1,6 @@
 #!/bin/bash
 # Load utility library
-source "$(dirname "$0")/utils.sh"
+source "$(dirname "$0")/../utils.sh"
 
 # 1. CHECK: Verify if sapcontrol is available in the system PATH
 if ! command -v /usr/sap/HA0/HDB00/exe/sapcontrol &> /dev/null; then
