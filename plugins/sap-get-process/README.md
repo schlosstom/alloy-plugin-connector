@@ -31,5 +31,5 @@ This plugin monitors SAP system processes with the `sapcontrol` command-line too
 ## Troubleshooting
 
 - **"sapcontrol not found at ... skipping"**: Check `SAPCONTROL` or `SAP_SID` / `SAP_INSTANCE_NR`.
-- **`plugin_up` is 0**: `sapcontrol` returned an error. Run it manually and check the message in the connector log.
+- **`plugin_up` is 0**: `sapcontrol` returned an error (exit code 1 or above 4). Exit codes 0 to 4 are accepted, because `GetProcessList` uses them for the overall state (3 = all running, 4 = all stopped). Run it manually and check the message in the connector log.
 - **Empty output**: Verify the instance number and that `sapcontrol -nr <nr> -function GetProcessList` works when run manually.

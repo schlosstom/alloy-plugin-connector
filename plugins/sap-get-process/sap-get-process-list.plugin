@@ -34,8 +34,13 @@ if [ ! -x "$SAPCONTROL" ]; then
     exit 0
 fi
 
-if ! output=$("$SAPCONTROL" -nr "$SAP_INSTANCE_NR" -function GetProcessList 2>&1); then
-    echo "sapcontrol failed: $output" >&2
+output=$("$SAPCONTROL" -nr "$SAP_INSTANCE_NR" -function GetProcessList 2>&1)
+rc=$?
+# GetProcessList encodes the overall state in the exit code:
+# 0=OK, 2=some processes starting/stopping, 3=all running, 4=all stopped.
+# Only 1 (call failed) and codes above 4 are real errors.
+if [ "$rc" -eq 1 ] || [ "$rc" -gt 4 ]; then
+    echo "sapcontrol failed (exit code $rc): $output" >&2
     exit 1
 fi
 
