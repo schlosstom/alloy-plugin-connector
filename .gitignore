@@ -5,3 +5,4 @@ screenshot/.DS_Store
 __pycache__/
 plugins/__pycache__
 
+plugins/libvirt/venv/

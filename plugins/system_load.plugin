@@ -1,10 +1,8 @@
 #!/bin/bash
-# Load utility library
+# Reports the 1-minute load average from /proc/loadavg.
 source "$(dirname "$0")/utils.sh"
 
-# Get the load average from /proc/loadavg
-load=$(cat /proc/loadavg | awk '{print $1}')
+read -r load _ < /proc/loadavg
 
-# Print metric using utility
-# Arguments: plugin_name, name, help_text, type_text, value, labels
-echo "$(format_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load" "")"
+# Arguments: plugin_name, name, help_text, type_text, value
+format_metric "system" "system_load_average_1m" "Load average over the last 1 minute" "gauge" "$load"

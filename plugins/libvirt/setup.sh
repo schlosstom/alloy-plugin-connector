@@ -1,13 +1,13 @@
 #!/bin/bash
-# Setup script to create a virtual environment within the libvirt plugin directory
-
+# Creates a virtual environment in the libvirt plugin directory and installs
+# its dependencies. Run this once before the first scrape.
 set -e
 
-# Get the directory where this script is located
+# Directory where this script is located
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 VENV_DIR="$DIR/venv"
 
-# Create virtual environment if it doesn't exist
+# Create the virtual environment if it does not exist
 if [ ! -d "$VENV_DIR" ]; then
     python3 -m venv "$VENV_DIR"
     echo "Virtual environment created in $VENV_DIR."

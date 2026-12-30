@@ -1,104 +1,130 @@
 #!/usr/bin/env python3
+"""Collects memory, CPU, disk and network metrics of libvirt domains.
+
+The plugin needs ``libvirt-python``, which is installed into a local virtual
+environment by ``setup.sh``. Run ``setup.sh`` once before the first scrape;
+installing during a scrape would exceed the connector's plugin timeout.
+"""
+
 import os
-import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
-# Path configuration relative to this script
 BASE_DIR = Path(__file__).parent
 VENV_DIR = BASE_DIR / "venv"
-SETUP_SCRIPT = BASE_DIR / "setup.sh"
-PYTHON_BIN = VENV_DIR / "bin" / "python"
+VENV_PYTHON = VENV_DIR / "bin" / "python"
+PLUGIN_NAME = "libvirt"
 
-def ensure_env():
-    """Ensure the virtual environment exists."""
-    if not VENV_DIR.exists():
+
+def ensure_venv_python():
+    """Re-run this script with the venv's Python if it is not active yet.
+
+    Exits with an error message if the venv does not exist.
+    """
+    if not VENV_PYTHON.exists():
+        sys.exit(f"venv not found, please run {BASE_DIR / 'setup.sh'} first")
+
+    # sys.prefix points to the venv directory while the venv is active.
+    if Path(sys.prefix).resolve() != VENV_DIR.resolve():
+        # Do not resolve the path: the venv python is a symlink and only
+        # works as a venv when started through that symlink.
+        os.execv(str(VENV_PYTHON), [str(VENV_PYTHON)] + sys.argv)
+
+
+def warn(message):
+    """Report a non-fatal problem. The connector logs stderr (with -v)."""
+    print(f"libvirt plugin: {message}", file=sys.stderr)
+
+
+def collect_domain_samples(domain, libvirt, Sample):
+    """Return the basic samples (memory, vCPUs, state, CPU time) of a domain."""
+    # info() returns: state, max memory (KiB), memory (KiB), vCPUs, CPU time (ns)
+    state, _max_mem, mem_kib, vcpus, cpu_time = domain.info()
+    labels = {"domain": domain.name()}
+    samples = [
+        Sample("libvirt_domain_memory_bytes", "Memory usage of the domain in bytes", "gauge", mem_kib * 1024, labels),
+        Sample("libvirt_domain_vcpu_count", "Number of virtual CPUs assigned to the domain", "gauge", vcpus, labels),
+        Sample(
+            "libvirt_domain_state",
+            "State of the domain (virDomainState: 0=nostate, 1=running, 2=blocked, 3=paused, "
+            "4=shutdown, 5=shutoff, 6=crashed, 7=pmsuspended)",
+            "gauge", state, labels,
+        ),
+        Sample("libvirt_domain_cpu_time_ns", "CPU time consumed by the domain in nanoseconds", "counter", cpu_time, labels),
+    ]
+    return state, samples
+
+
+def collect_disk_samples(domain, tree, Sample, libvirt):
+    """Return I/O samples for every disk of a running domain."""
+    samples = []
+    for target in tree.findall(".//devices/disk/target"):
+        device = target.get("dev")
+        if not device:
+            continue
+        labels = {"domain": domain.name(), "device": device}
         try:
-            # We explicitly invoke bash to run setup.sh
-            subprocess.run(["/bin/bash", str(SETUP_SCRIPT)], check=True)
-        except subprocess.CalledProcessError as e:
-            print(f"# ERROR: Failed to set up environment: {e}")
-            sys.exit(1)
+            rd_req, rd_bytes, wr_req, wr_bytes, _errors = domain.blockStats(device)
+        except libvirt.libvirtError as e:
+            warn(f"no block stats for {labels['domain']}/{device}: {e}")  # e.g. empty CD-ROM
+            continue
+        samples += [
+            Sample("libvirt_domain_disk_read_bytes", "Bytes read from disk", "counter", rd_bytes, labels),
+            Sample("libvirt_domain_disk_write_bytes", "Bytes written to disk", "counter", wr_bytes, labels),
+            Sample("libvirt_domain_disk_read_reqs", "Read requests to disk", "counter", rd_req, labels),
+            Sample("libvirt_domain_disk_write_reqs", "Write requests to disk", "counter", wr_req, labels),
+        ]
+    return samples
 
-def run_script():
-    """Run the actual metrics logic using the venv."""
-    # Ensure environment is ready
-    ensure_env()
-    
-    # Now run the actual logic with the venv python
-    # We use a trick: call ourselves with the venv python
-    # if we are not already running in it.
-    if sys.executable != str(PYTHON_BIN.resolve()):
-        os.execv(str(PYTHON_BIN.resolve()), [str(PYTHON_BIN.resolve())] + sys.argv)
 
-    # Actual metrics logic (only runs in venv)
+def collect_network_samples(domain, tree, Sample, libvirt):
+    """Return I/O samples for every network interface of a running domain."""
+    samples = []
+    for target in tree.findall(".//devices/interface/target"):
+        iface = target.get("dev")
+        if not iface:
+            continue
+        labels = {"domain": domain.name(), "interface": iface}
+        try:
+            rx_bytes, rx_packets, _, _, tx_bytes, tx_packets, _, _ = domain.interfaceStats(iface)
+        except libvirt.libvirtError as e:
+            warn(f"no interface stats for {labels['domain']}/{iface}: {e}")
+            continue
+        samples += [
+            Sample("libvirt_domain_net_rx_bytes", "Bytes received over network", "counter", rx_bytes, labels),
+            Sample("libvirt_domain_net_tx_bytes", "Bytes transmitted over network", "counter", tx_bytes, labels),
+            Sample("libvirt_domain_net_rx_packets", "Packets received over network", "counter", rx_packets, labels),
+            Sample("libvirt_domain_net_tx_packets", "Packets transmitted over network", "counter", tx_packets, labels),
+        ]
+    return samples
+
+
+def main():
+    """Collect all samples and print them in Prometheus format."""
+    ensure_venv_python()
+
+    # Only importable inside the venv / with PYTHONPATH set by the connector.
     import libvirt
-    # Add plugins directory to sys.path to import utils
     sys.path.append(str(BASE_DIR.parent))
-    from utils import format_metric
-    
+    from utils import Sample, format_metrics
+
+    conn = libvirt.openReadOnly(None)  # raises libvirtError on failure
     try:
-        conn = libvirt.openReadOnly(None)
-        if conn is None:
-            print("# ERROR: Failed to open connection to the hypervisor")
-            return
-
-        domains = conn.listAllDomains()
-        
-        # Helper to collect metrics
-        mem_vals, cpu_vals, state_vals, cpu_time_vals = [], [], [], []
-        disk_vals, net_vals = [], []
-
-        for domain in domains:
-            name = domain.name()
-            state, maxmem, mem, ncpu, cputime = domain.info()
-            
-            mem_vals.append(('libvirt_domain_memory_bytes', 'Memory usage of the domain in bytes', 'gauge', mem * 1024, {"domain": name}))
-            cpu_vals.append(('libvirt_domain_vcpu_count', 'Number of virtual CPUs assigned to the domain', 'gauge', ncpu, {"domain": name}))
-            state_vals.append(('libvirt_domain_state', 'State of the domain (1=running, etc)', 'gauge', state, {"domain": name}))
-            cpu_time_vals.append(('libvirt_domain_cpu_time_ns', 'CPU time consumed by the domain in nanoseconds', 'counter', cputime, {"domain": name}))
-
+        samples = []
+        for domain in conn.listAllDomains():
+            state, domain_samples = collect_domain_samples(domain, libvirt, Sample)
+            samples += domain_samples
             if state == libvirt.VIR_DOMAIN_RUNNING:
-                try:
-                    import xml.etree.ElementTree as ET
-                    tree = ET.fromstring(domain.XMLDesc())
-                    
-                    # Disk Stats
-                    for disk in tree.findall(".//disk/target"):
-                        dev = disk.get("dev")
-                        if dev and dev.startswith('vd'):
-                            stats = domain.blockStats(dev)
-                            if stats:
-                                rd_req, rd_bytes, wr_req, wr_bytes, _ = stats
-                                disk_vals.append(('libvirt_domain_disk_read_bytes', 'Bytes read from disk', 'counter', rd_bytes, {"domain": name, "device": dev}))
-                                disk_vals.append(('libvirt_domain_disk_write_bytes', 'Bytes written to disk', 'counter', wr_bytes, {"domain": name, "device": dev}))
-                                disk_vals.append(('libvirt_domain_disk_read_reqs', 'Read requests to disk', 'counter', rd_req, {"domain": name, "device": dev}))
-                                disk_vals.append(('libvirt_domain_disk_write_reqs', 'Write requests to disk', 'counter', wr_req, {"domain": name, "device": dev}))
-                            
-                    # Network Stats
-                    for interface in tree.findall(".//interface"):
-                        target = interface.find("target")
-                        if target is not None:
-                            iface = target.get("dev")
-                            if iface:
-                                stats = domain.interfaceStats(iface)
-                                if stats:
-                                    rx_bytes, rx_packets, _, _, tx_bytes, tx_packets, _, _ = stats
-                                    net_vals.append(('libvirt_domain_net_rx_bytes', 'Bytes received over network', 'counter', rx_bytes, {"domain": name, "interface": iface}))
-                                    net_vals.append(('libvirt_domain_net_tx_bytes', 'Bytes transmitted over network', 'counter', tx_bytes, {"domain": name, "interface": iface}))
-                                    net_vals.append(('libvirt_domain_net_rx_packets', 'Packets received over network', 'counter', rx_packets, {"domain": name, "interface": iface}))
-                                    net_vals.append(('libvirt_domain_net_tx_packets', 'Packets transmitted over network', 'counter', tx_packets, {"domain": name, "interface": iface}))
-                except: pass
-
-        # Print all collected metrics
-        for m in mem_vals + cpu_vals + state_vals + cpu_time_vals + disk_vals + net_vals:
-            print(format_metric('libvirt', *m))
-
+                tree = ET.fromstring(domain.XMLDesc())
+                samples += collect_disk_samples(domain, tree, Sample, libvirt)
+                samples += collect_network_samples(domain, tree, Sample, libvirt)
+    finally:
         conn.close()
-    except libvirt.libvirtError as e:
-        print(f'# ERROR: libvirt error: {e}')
-    except Exception as e:
-        print(f'# ERROR: unexpected error: {e}')
+
+    # format_metrics groups samples by name, so HELP/TYPE appear once per metric.
+    print(format_metrics(PLUGIN_NAME, samples))
+
 
 if __name__ == "__main__":
-    run_script()
+    main()

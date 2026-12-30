@@ -1,79 +1,91 @@
 #!/bin/bash
-# Load utility library
+# Exports the status of SAP HANA processes using `sapcontrol -function GetProcessList`.
+#
+# Configuration (environment variables, defaults in brackets):
+#   SAP_SID          SAP system ID                [HA0]
+#   SAP_INSTANCE_NR  instance number              [00]
+#   SAPCONTROL       full path to sapcontrol      [/usr/sap/$SAP_SID/HDB$SAP_INSTANCE_NR/exe/sapcontrol]
+set -uo pipefail
 source "$(dirname "$0")/../utils.sh"
 
-# 1. CHECK: Verify if sapcontrol is available in the system PATH
-if ! command -v /usr/sap/HA0/HDB00/exe/sapcontrol &> /dev/null; then
-    # Print warning to stderr and exit gracefully without breaking the exporter
-    echo "Error: sapcontrol not available ... skipping" >&2
+SAP_SID="${SAP_SID:-HA0}"
+SAP_INSTANCE_NR="${SAP_INSTANCE_NR:-00}"
+SAPCONTROL="${SAPCONTROL:-/usr/sap/$SAP_SID/HDB$SAP_INSTANCE_NR/exe/sapcontrol}"
+
+# trim STRING -> result in $REPLY (no subshell, no xargs)
+trim() {
+    local v="$1"
+    v="${v#"${v%%[![:space:]]*}"}"
+    v="${v%"${v##*[![:space:]]}"}"
+    REPLY="$v"
+}
+
+# emit NAME HELP TYPE SAMPLE... -> header once, then all samples
+emit() {
+    local name="$1" help="$2" type="$3"
+    shift 3
+    metric_header sap "$name" "$help" "$type"
+    printf '%s\n' "$@"
+}
+
+# Not installed: skip quietly (exit 0) so the plugin counts as healthy.
+if [ ! -x "$SAPCONTROL" ]; then
+    echo "sapcontrol not found at $SAPCONTROL, skipping" >&2
     exit 0
 fi
 
-# 2. DATA COLLECTION: Execute sapcontrol to get the process list
-# Redirect stderr to /dev/null to keep the output clean
-output=$(/usr/sap/HA0/HDB00/exe/sapcontrol -nr 00 -function GetProcessList 2>/dev/null)
+if ! output=$("$SAPCONTROL" -nr "$SAP_INSTANCE_NR" -function GetProcessList 2>&1); then
+    echo "sapcontrol failed: $output" >&2
+    exit 1
+fi
 
-# 3. JSON OUTPUT START: Begin the JSON list structure
-echo "["
+status_samples=() start_samples=() elapsed_samples=() info_samples=()
+in_table=false
 
-first=true
-# Process output, skipping the first 4 metadata lines using tail
-echo "$output" | tail -n +5 | while IFS=, read -r name description dispstatus textstatus starttime elapsedtime pid; do
-    
-    # Skip potential header line if it still contains "name"
-    if [[ "$name" == *"name"* ]]; then continue; fi
-    
-    # Trim whitespaces from variables
-    name=$(echo "$name" | xargs)
-    dispstatus=$(echo "$dispstatus" | xargs)
-    starttime=$(echo "$starttime" | xargs)
-    elapsedtime=$(echo "$elapsedtime" | xargs)
-    pid=$(echo "$pid" | xargs)
+# The output starts with a few metadata lines; the table begins after the
+# header line "name, description, dispstatus, ...".
+while IFS=, read -r name description dispstatus textstatus starttime elapsedtime pid; do
+    if [ "$in_table" = false ]; then
+        [[ "$name" == "name" ]] && in_table=true
+        continue
+    fi
+    [ -z "$name" ] && continue
 
-    # 4. DATA PROCESSING:
-    
-    # Convert starttime to Unix timestamp (format: YYYY MM DD HH:MM:SS)
-    # Reformat to YYYY-MM-DD HH:MM:SS for the date command
-    formatted_start=$(echo "$starttime" | sed 's/ /-/;s/ /-/')
+    trim "$name";        name="$REPLY"
+    trim "$description"; description="$REPLY"
+    trim "$dispstatus";  dispstatus="$REPLY"
+    trim "$starttime";   starttime="$REPLY"
+    trim "$elapsedtime"; elapsedtime="$REPLY"
+    trim "$pid";         pid="$REPLY"
+
+    # starttime format "YYYY MM DD HH:MM:SS" -> "YYYY-MM-DD HH:MM:SS" -> Unix timestamp
+    formatted_start="${starttime/ /-}"
+    formatted_start="${formatted_start/ /-}"
     start_seconds=$(date -d "$formatted_start" +%s 2>/dev/null || echo 0)
-    
-    # Convert elapsedtime (H:M:S) to total seconds
+
+    # elapsedtime "H:M:S" -> seconds ("10#" avoids octal parsing of values like 08)
     IFS=: read -r h m s <<< "$elapsedtime"
     elapsed_seconds=$((10#${h:-0} * 3600 + 10#${m:-0} * 60 + 10#${s:-0}))
-    
-    # Status mapping: GREEN=2, YELLOW=1, others=0 for monitoring granularity
+
+    # GREEN=2, YELLOW=1, anything else=0
     case "$dispstatus" in
-        "GREEN")  status_val=2 ;;
-        "YELLOW") status_val=1 ;;
-        *)        status_val=0 ;;
+        GREEN)  status_val=2 ;;
+        YELLOW) status_val=1 ;;
+        *)      status_val=0 ;;
     esac
 
-    # 5. JSON GENERATION: Create objects for each metric
-    for metric in \
-        "sap_process_status|$status_val|gauge|status:$dispstatus" \
-        "sap_process_start_timestamp|$start_seconds|gauge|" \
-        "sap_process_elapsed_seconds|$elapsed_seconds|gauge|" \
-        "sap_process_pid|$pid|gauge|"; do
-        
-        # Parse metric details from the string
-        IFS='|' read -r m_name m_val m_type m_labels <<< "$metric"
-        
-        # Add comma separator for JSON array
-        [ "$first" = false ] && echo ","
-        first=false
-        
-        # Generate JSON object block
-        cat <<EOF
-  {
-    "name": "$m_name",
-    "help_text": "$m_name",
-    "type_text": "$m_type",
-    "value": $m_val,
-    "labels": { "name": "$name" $([ -n "$m_labels" ] && echo ", \"${m_labels%%:*}\": \"${m_labels#*:}\"") }
-  }
-EOF
-    done
-done
+    esc_name="$(escape_label_value "$name")"
+    base_labels="name=\"$esc_name\""
+    status_samples+=("$(metric_sample sap_process_status "$status_val" "$base_labels,status=\"$(escape_label_value "$dispstatus")\"")")
+    start_samples+=("$(metric_sample sap_process_start_timestamp "$start_seconds" "$base_labels")")
+    elapsed_samples+=("$(metric_sample sap_process_elapsed_seconds "$elapsed_seconds" "$base_labels")")
+    info_samples+=("$(metric_sample sap_process_info 1 "$base_labels,description=\"$(escape_label_value "$description")\",pid=\"$(escape_label_value "$pid")\"")")
+done <<< "$output"
 
-# 6. JSON OUTPUT END: Close the JSON list
-echo "]"
+# Nothing parsed (e.g. instance not running): print nothing.
+[ "${#status_samples[@]}" -eq 0 ] && exit 0
+
+emit sap_process_status "Process status: GREEN=2, YELLOW=1, others=0" gauge "${status_samples[@]}"
+emit sap_process_start_timestamp "Process start time as Unix timestamp" gauge "${start_samples[@]}"
+emit sap_process_elapsed_seconds "Seconds since the process was started" gauge "${elapsed_samples[@]}"
+emit sap_process_info "Process description and PID (value is always 1)" gauge "${info_samples[@]}"

@@ -11,13 +11,32 @@ Grafana Alloy Data Gatherer Plugin should be a lightweight central collection po
 
 ## Overview
 
-The exporter is designed to be modular and secure, dynamically executing plugins from the `plugins/` directory and returning metrics in the Prometheus exposition format.
+The connector is designed to be modular, dynamically executing plugins from the `plugins/` directory and returning metrics in the Prometheus exposition format.
+
+## Requirements
+
+* Python 3.8 or newer (standard library only)
+* `bash` for shell plugins; individual plugins may need more (see their READMEs)
+
+> **Security:** every file ending in `.plugin` that has the executable flag is run with the rights of the connector. Only put files there that you trust and restrict write access to the `plugins/` directory.
 
 ## Execution Rules
 
-*   **Plugin Discovery**: The exporter automatically discovers and executes any file within the `plugins/` directory (and its subdirectories) that ends with the **`.plugin`** extension.
-*   **Permissions**: Files must have the executable flag set (`chmod +x <filename>.plugin`).
-*   **Neutrality & Strictness**: The exporter runs any executable script (Python, Bash, etc.) based on its shebang line. However, it strictly enforces the Prometheus format. If a script outputs a line that is not a valid Prometheus metric (or comment), the exporter will filter out that line and show a warning in the logs.
+*   **Plugin Discovery**: The connector finds and runs every file in the `plugins/` directory (and its subdirectories) that ends with **`.plugin`**.
+*   **Permissions**: Files must have the executable flag set (`chmod +x <filename>.plugin`). Files without it are skipped and a warning is logged.
+*   **Neutrality & Strictness**: Any executable works (Python, Bash, ...), chosen by its shebang line. The connector only passes valid Prometheus lines (or valid JSON metrics) through. Invalid lines are dropped and a warning is logged.
+*   **Parallel execution**: Plugins run in parallel (at most 8 at a time), each with its own timeout.
+*   **Working directory and environment**: A plugin runs in its own directory. `PYTHONPATH` contains `plugins/`, so Python plugins can simply `import utils`.
+*   **Failures**: A plugin that fails (non-zero exit code, timeout) contributes no metrics. The failure is logged and shown in `plugin_up`.
+
+### Self-monitoring metrics
+
+The connector adds two metrics for every plugin:
+
+| Metric | Description |
+| :--- | :--- |
+| `plugin_up{plugin="<path>"}` | `1` if the plugin ran successfully, otherwise `0`. |
+| `plugin_duration_seconds{plugin="<path>"}` | Run time of the plugin in seconds. |
 
 ## Plugin Setup & Best Practices
 
@@ -34,39 +53,56 @@ plugins/
     venv/              # The isolated virtual environment
 ```
 
-Your `setup.sh` should create the `venv` locally. Your `my_plugin.plugin` should ensure the environment is ready before running.
+Run `setup.sh` **once** before the first scrape. Do not install packages from inside the plugin: this would exceed the plugin timeout. Your plugin should exit with a clear error message if the environment is missing.
 
 ### 2. Utility Libraries
 To ensure Prometheus format compliance and reduce code duplication, use the provided shared libraries:
 
-*   **Python**: Import `print_metric` from `plugins/utils.py`.
-*   **Shell**: Source `plugins/utils.sh`.
+*   **Python**: `from utils import Sample, format_metrics` (see `plugins/utils.py`).
+*   **Shell**: `source plugins/utils.sh` (functions `format_metric`, `metric_header`, `metric_sample`).
 
-See `plugins/README.md` for detailed usage examples of these utility libraries and how to implement labels (`key="value"`).
+Both libraries escape label values and write `# HELP` / `# TYPE` only once per metric, as Prometheus requires.
+
+See `plugins/README.md` for detailed usage examples.
 
 ## Plugin Data Formats
 
-Plugins can output metrics in one of two formats, which the exporter automatically detects:
+Plugins can output metrics in one of two formats, which the connector automatically detects:
 
-1. **Prometheus Text Format (Recommended)**: Use `utils.py` (Python) or `utils.sh` (Shell) for strict performance and consistent metadata compliance.
-2. **JSON Format**: If a plugin outputs JSON, the exporter converts it to the Prometheus format automatically. See [JSON Plugin Format Specification](plugins/json_format_specification.md) for details.
+1. **Prometheus Text Format (Recommended)**: Use `utils.py` (Python) or `utils.sh` (Shell) for consistent metadata and strict compliance.
+2. **JSON Format**: If a plugin outputs JSON, the connector converts it to the Prometheus format automatically. See [JSON Plugin Format Specification](plugins/json_format_specification.md) for details.
 
-## Running the Exporter
+## Running the Connector
 
-Simply execute the main script:
 ```bash
 python3 alloy_plugin_connector.py
 ```
-The exporter will start an HTTP server on `http://127.0.0.1:8008/metrics`.
+The connector starts an HTTP server on `http://127.0.0.1:8008/metrics`.
+
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `--host` | `127.0.0.1` | Address to bind. |
+| `--port` | `8008` | Port to listen on. |
+| `--plugin-dir` | `plugins/` next to the script | Directory with the `*.plugin` files. |
+| `--timeout` | `5` | Seconds a single plugin may run. |
+| `-v`, `--verbose` | off | Also log plugin stderr output and HTTP requests. |
+
+Warnings and errors (failed plugins, dropped lines) are written to stderr.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+```
 
 ## Grafana Alloy Configuration
 
-Grafana Alloy controls the data collection frequency. When Alloy scrapes the `/metrics` endpoint, the exporter triggers all `.plugin` scripts in the `plugins/` directory.
+Grafana Alloy controls the data collection frequency. When Alloy scrapes the `/metrics` endpoint, the connector triggers all `.plugin` scripts in the `plugins/` directory.
 
 ### Scrape Interval & Performance
-* **Timing**: Every time Alloy scrapes the exporter, the exporter runs all plugins. If you set a `scrape_interval` of `15s` in Alloy, your plugins will run every 15 seconds.
+* **Timing**: Every time Alloy scrapes the connector, it runs all plugins. If you set a `scrape_interval` of `15s` in Alloy, your plugins will run every 15 seconds.
 * **Performance**: Ensure your `scrape_interval` is significantly longer than the total execution time of all your plugins. If plugins take longer than the scrape interval to complete, you will experience performance bottlenecks and overlapping executions.
-* **Timeout**: The exporter has a hard-coded `CMD_TIMEOUT` (default: 5s) per plugin.
+* **Timeout**: Each plugin may run for `--timeout` seconds (default: 5). Keep it below Alloy's `scrape_timeout`.
 
 ### Example Alloy Config
 ```hcl
@@ -85,12 +121,12 @@ This screenshot demonstrates how easy it is to inspect the output of the Alloy P
 
 <kbd><img src="screenshot/alloy_plugin_connector_output.png" alt="curl output" width="800"></kbd>
 ## Metrics from the libvirt plugin example on Prometheus GUI:
-A lightweight Python script plugin that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in JSON format for seamless parsing and easier handling. At the end of the pipeline (Alloy plugin connector - Alloy - Prometheus), the resulting metrics are available directly in Prometheus, as shown in the screenshot.
+A lightweight Python script plugin that uses the libvirt library to collect virtualization metrics and forward them to Grafana Alloy. The script outputs all gathered data in Prometheus text format. At the end of the pipeline (Alloy plugin connector - Alloy - Prometheus), the resulting metrics are available directly in Prometheus, as shown in the screenshot.
 
 <kbd><img src="screenshot/libvirt_on_prometheus.png" alt="Libvirt Prometheus output" width="800"></kbd>
 
 ## Metrics from the sap-get-process plugin example on Prometheus GUI:
-These are again the final metrics displayed directly in Prometheus, of a simple Bash plugin built around the standard SAP sapcontrol utility. By executing **sapcontrol -nr 00 -function GetProcessList**, the script retrieves the real-time status, uptime, and PID of all SAP HANA instance processes like:
+These are again the final metrics displayed directly in Prometheus, of a simple Bash plugin built around the standard SAP sapcontrol utility. By executing **sapcontrol -nr 00 -function GetProcessList**, the script retrieves the real-time status, uptime, and PID of all SAP HANA instance processes, for example:
 
 ```
 04.12.2026 09:32:10
@@ -107,7 +143,7 @@ hdbxsengine, HDB XSEngine-HA0, GREEN, Running, 2026 12 02 09:45:29, 47:46:41, 14
 ```
 
 
- and parses the output into monitoring metrics.
+The plugin parses this output into monitoring metrics.
 
 <kbd><img src="screenshot/sap_process_on_prometheus.png" alt="SAP Prometheus output" width="800"></kbd>
 
