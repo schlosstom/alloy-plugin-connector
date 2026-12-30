@@ -31,12 +31,13 @@ The connector is designed to be modular, dynamically executing plugins from the 
 
 ### Self-monitoring metrics
 
-The connector adds two metrics for every plugin:
+The connector adds these `plugin_*` metrics for every plugin:
 
 | Metric | Description |
 | :--- | :--- |
 | `plugin_up{plugin="<path>"}` | `1` if the plugin ran successfully, otherwise `0`. |
 | `plugin_duration_seconds{plugin="<path>"}` | Run time of the plugin in seconds. |
+| `plugin_last_update_timestamp_seconds{plugin="<path>"}` | Unix time of the last successful run. Kept in memory, so it is missing until the first success after a connector restart. A plugin that fails keeps its old value, so `time() - plugin_last_update_timestamp_seconds` shows how stale the data is. |
 
 ## Plugin Setup & Best Practices
 

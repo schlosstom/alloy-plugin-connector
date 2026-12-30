@@ -98,11 +98,16 @@ def run_plugin(script: Path, plugin_dir: Path, timeout: float) -> PluginResult:
     return PluginResult(name, ok, metrics, time.monotonic() - start)
 
 
+# Unix time of the last successful run per plugin (kept across scrapes).
+_last_success: dict = {}
+
+
 def collect_metrics(plugin_dir: Path, timeout: float) -> str:
     """Run all plugins in parallel and build the full ``/metrics`` body.
 
-    Besides the plugin metrics, two self-monitoring metrics are added:
-    ``plugin_up`` (1 = success) and ``plugin_duration_seconds``.
+    Besides the plugin metrics, self-monitoring metrics are added:
+    ``plugin_up`` (1 = success), ``plugin_duration_seconds`` and
+    ``plugin_last_update_timestamp_seconds`` (last successful run).
     """
     scripts = find_plugins(plugin_dir)
     results: List[PluginResult] = []
@@ -112,13 +117,19 @@ def collect_metrics(plugin_dir: Path, timeout: float) -> str:
             results = list(pool.map(lambda s: run_plugin(s, plugin_dir, timeout), scripts))
 
     status = []
+    now = time.time()
     for r in results:
         labels = {"plugin": r.name}
+        if r.ok:
+            _last_success[r.name] = now
         status.append(Sample("plugin_up", "1 if the plugin ran successfully", "gauge", int(r.ok), labels))
         status.append(Sample("plugin_duration_seconds", "Plugin run time in seconds", "gauge", round(r.duration, 3), labels))
+        if r.name in _last_success:
+            status.append(Sample("plugin_last_update_timestamp_seconds", "Unix time of the last successful plugin run", "gauge", round(_last_success[r.name], 3), labels))
 
-    # Group the two status metrics so each gets a single HELP/TYPE header.
-    status.sort(key=lambda s: s.name != "plugin_up")
+    # Group the status metrics so each gets a single HELP/TYPE header.
+    order = ["plugin_up", "plugin_duration_seconds", "plugin_last_update_timestamp_seconds"]
+    status.sort(key=lambda s: order.index(s.name))
     parts = [r.metrics for r in results if r.metrics]
     parts.append(format_metrics("connector", status))
 
